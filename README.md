@@ -1,0 +1,119 @@
+# Wallet API : portefeuille électronique en NestJS
+
+![CI](https://github.com/Martin-bourgeois/nestjs-wallet-api/actions/workflows/ci.yml/badge.svg)
+
+![Documentation interactive de l’API](docs/screenshots/swagger.png)
+
+API REST de **portefeuille électronique** (type mobile money) : création de portefeuilles, dépôts, retraits et transferts en francs CFA.
+
+Ce projet reprend les problèmes concrets d'un wallet en production :
+
+- **Comptabilité en partie double** : chaque opération crée un débit et un crédit de même montant. Le solde peut toujours être recalculé depuis le grand livre.
+- **Pas de solde négatif, même sous charge** : le débit est une mise à jour conditionnelle atomique (`balance >= montant`), sans verrou applicatif.
+- **Idempotence** : un client qui renvoie la même requête (coupure réseau, double clic) avec l'en-tête `Idempotency-Key` ne débite pas deux fois.
+- **Montants entiers en XOF**, stockés en `BIGINT` (pas de flottants pour de l'argent).
+
+> Projet de démonstration écrit par [Martin Gandigbe](https://linkedin.com/in/martin-gandigbe), chef de projet et chef de produit d'un portefeuille électronique agricole en production.
+
+## Stack
+
+NestJS 11 · TypeScript · TypeORM · PostgreSQL · Swagger (OpenAPI) · Jest + Supertest · Docker · GitHub Actions
+
+## Démarrer
+
+### Avec Docker (le plus simple)
+
+```bash
+docker compose up --build
+```
+
+- API : http://localhost:3001
+- Documentation interactive (Swagger) : http://localhost:3001/docs
+
+L'API est publiée sur le port **3001** de l'hôte pour éviter les conflits avec
+d'autres services locaux ; le port interne du conteneur reste 3000.
+L'origine Flutter Web `http://localhost:8080` est autorisée pour le développement.
+
+Pour créer des données de démonstration (coopérative approvisionnée, deux
+producteurs et transferts), lancez après le démarrage de l'API :
+
+```bash
+npm run seed:demo
+```
+
+Le script affiche les identifiants créés ; il génère des numéros uniques à
+chaque exécution. Pour une autre adresse d'API, utilisez `API_URL=...`.
+
+### Sans Docker
+
+```bash
+cp .env.example .env    # renseigner DATABASE_URL vers votre PostgreSQL
+npm install
+npm run start:dev
+```
+
+## Exemple d'utilisation
+
+```bash
+# 1. Créer deux portefeuilles
+curl -X POST localhost:3001/wallets -H 'Content-Type: application/json' \
+  -d '{"ownerName":"Aïcha Dossou","phone":"+2290197000001"}'
+
+# 2. Dépôt de 10 000 XOF
+curl -X POST localhost:3001/wallets/<ID_A>/deposits -H 'Content-Type: application/json' \
+  -d '{"amount":10000,"reference":"MOMO-123"}'
+
+# 3. Transfert idempotent de 4 000 XOF (rejouable sans risque)
+curl -X POST localhost:3001/transfers -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: transfert-001' \
+  -d '{"fromWalletId":"<ID_A>","toWalletId":"<ID_B>","amount":4000}'
+```
+
+## Endpoints
+
+| Méthode | Route | Rôle |
+|---|---|---|
+| POST | `/wallets` | Créer un portefeuille |
+| GET | `/wallets/:id` | Consulter un portefeuille et son solde |
+| GET | `/wallets/:id/transactions` | Historique des opérations |
+| GET | `/wallets/:id/ledger-balance` | Contrôle d'intégrité : solde en cache vs grand livre |
+| POST | `/wallets/:id/deposits` | Dépôt (cash-in) |
+| POST | `/wallets/:id/withdrawals` | Retrait (cash-out) |
+| POST | `/transfers` | Transfert entre portefeuilles |
+| GET | `/health` | État de l'API |
+
+Codes d'erreur : `400` données invalides · `404` portefeuille inconnu · `409` numéro déjà utilisé ou clé d'idempotence réutilisée · `422` solde insuffisant ou portefeuille gelé.
+
+## Modèle de données
+
+```
+wallets            transactions                 ledger_entries
+-------            ------------                 --------------
+id                 id                           id
+owner_name         type (DEPOSIT|WITHDRAWAL|    transaction_id
+phone (unique)           TRANSFER)              wallet_id (null = compte externe)
+balance (cache)    amount                       direction (DEBIT|CREDIT)
+status             from_wallet_id / to_wallet_id amount
+                   idempotency_key (unique)
+```
+
+Pour chaque opération, la somme des débits est égale à la somme des crédits. Un dépôt débite le compte externe `EXTERNAL_CASH` et crédite le portefeuille. Un retrait fait l'inverse.
+
+## Tests
+
+```bash
+npm run test:e2e
+```
+
+Les tests de bout en bout tournent sur une base PostgreSQL **en mémoire** ([pg-mem](https://github.com/oguimbal/pg-mem)) : aucun serveur n'est nécessaire. Ils couvrent les validations, le solde insuffisant, les transferts, l'idempotence et la cohérence du grand livre.
+
+## Pistes d'évolution
+
+- Webhooks d'opérateurs mobile money (FedaPay, MTN MoMo, Moov Money)
+- Authentification (JWT) et rôles agent / client
+- Plafonds journaliers et règles anti-fraude
+- Migrations TypeORM à la place de `synchronize`
+
+## Licence
+
+MIT

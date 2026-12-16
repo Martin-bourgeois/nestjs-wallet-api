@@ -42,6 +42,11 @@ const kossi = await post('/wallets', {
   phone: `+22903${suffix}`,
 });
 
+// Identité confirmée par la caisse : un portefeuille non vérifié ne peut pas recevoir de paiement
+for (const wallet of [cooperative, awa, kossi]) {
+  await post(`/wallets/${wallet.id}/verification`, { ownerName: wallet.ownerName });
+}
+
 await post(`/wallets/${cooperative.id}/deposits`, {
   amount: 5000000,
   reference: 'DEMO-FUNDING',

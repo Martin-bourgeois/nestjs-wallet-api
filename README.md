@@ -96,10 +96,20 @@ Chaque requête doit porter une clé API dans l'en-tête `X-Api-Key`. Les clés 
 | GET | `/wallets/:id/ledger-balance` | Contrôle d'intégrité : solde en cache vs grand livre |
 | POST | `/wallets/:id/deposits` | Dépôt (cash-in) |
 | POST | `/wallets/:id/withdrawals` | Retrait (cash-out) |
-| POST | `/transfers` | Transfert entre portefeuilles |
-| GET | `/health` | État de l'API |
+| POST | `/wallets/:id/verification` | Vérifier l'identité du titulaire (nom confirmé) |
+| PUT | `/wallets/:id/daily-limit` | Fixer ou retirer le plafond journalier de sorties |
+| POST | `/transfers` | Transfert entre portefeuilles (destinataire vérifié) |
+| GET | `/transactions/:id` | Consulter une opération et le montant déjà remboursé |
+| POST | `/transactions/:id/refunds` | Rembourser un transfert, en totalité ou en partie |
+| GET | `/health` | État de l'API (public) |
 
-Codes d'erreur : `400` données invalides · `404` portefeuille inconnu · `409` numéro déjà utilisé ou clé d'idempotence réutilisée · `422` solde insuffisant ou portefeuille gelé.
+Codes d'erreur : `400` données invalides · `401` clé API absente ou inconnue · `403` rôle insuffisant · `404` introuvable · `409` numéro déjà utilisé ou clé d'idempotence réutilisée · `422` règle métier refusée (solde, plafond, destinataire non vérifié, remboursement impossible).
+
+### Règles de contrôle
+
+- **Vérification (D1)** : un portefeuille reçoit un transfert ou un remboursement seulement après confirmation de son titulaire. Le nom confirmé doit correspondre au nom enregistré, sans tenir compte de la casse ni des accents.
+- **Plafond journalier (D2, D3)** : la somme des sorties d'un portefeuille, pour un jour UTC, ne peut dépasser son plafond. Au-delà, l'opération est refusée et rien n'est modifié.
+- **Remboursement (E1, E2)** : un remboursement est une écriture inverse qui ne supprime jamais le transfert d'origine. Le total remboursé ne peut pas dépasser le montant payé. Un rejeu avec la même `Idempotency-Key` renvoie le remboursement déjà créé.
 
 ## Modèle de données
 
@@ -128,7 +138,7 @@ Les 17 tests couvrent aussi l'authentification et les rôles. Ils tournent sur u
 
 - Webhooks d'opérateurs mobile money (FedaPay, MTN MoMo, Moov Money)
 - Authentification par JWT et rôles côté client (producteur)
-- Plafonds journaliers et règles anti-fraude
+- Règles anti-fraude avancées (vitesse des opérations, montants inhabituels) et journal d'audit des refus
 - Migrations TypeORM à la place de `synchronize`
 
 ## Licence

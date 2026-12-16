@@ -7,6 +7,7 @@ function signedAs(agent: ReturnType<typeof request>, key: string) {
   return {
     get: (url: string) => agent.get(url).set('X-Api-Key', key),
     post: (url: string) => agent.post(url).set('X-Api-Key', key),
+    put: (url: string) => agent.put(url).set('X-Api-Key', key),
     options: (url: string) => agent.options(url),
   };
 }
@@ -25,7 +26,14 @@ describe('Wallet API (e2e)', () => {
     await app.close();
   });
 
-  const createWallet = async (phone: string, ownerName = 'Client test') =>
+  /** Crée un portefeuille dont l'identité est vérifiée : il peut recevoir des paiements */
+  const createWallet = async (phone: string, ownerName = 'Client test') => {
+    const wallet = (await http.post('/wallets').send({ ownerName, phone }).expect(201)).body;
+    await http.post(`/wallets/${wallet.id}/verification`).send({ ownerName }).expect(201);
+    return wallet;
+  };
+
+  const createUnverifiedWallet = async (phone: string, ownerName = 'Client non vérifié') =>
     (await http.post('/wallets').send({ ownerName, phone }).expect(201)).body;
 
   const balanceOf = async (id: string) => (await http.get(`/wallets/${id}`).expect(200)).body.balance;
@@ -169,6 +177,111 @@ describe('Wallet API (e2e)', () => {
       const admin = signedAs(request(app.getHttpServer()), TEST_API_KEYS.admin);
       const wallet = (await admin.post('/wallets').send({ ownerName: 'Admin', phone: '+2290197000022' }).expect(201)).body;
       await admin.post(`/wallets/${wallet.id}/deposits`).send({ amount: 500 }).expect(201);
+    });
+  });
+
+  describe('vérification d’identité (D1)', () => {
+    it('refuse un paiement vers un portefeuille non vérifié, sans rien débiter', async () => {
+      const coop = await createWallet('+2290197000030', 'Coopérative');
+      const producer = await createUnverifiedWallet('+2290197000031', 'Awa Dossou');
+      await http.post(`/wallets/${coop.id}/deposits`).send({ amount: 5000 }).expect(201);
+
+      const res = await http
+        .post('/transfers')
+        .send({ fromWalletId: coop.id, toWalletId: producer.id, amount: 1000 })
+        .expect(422);
+      expect(res.body.message).toContain('pas d’identité vérifiée');
+      expect(await balanceOf(coop.id)).toBe(5000);
+    });
+
+    it('vérifie le titulaire malgré la casse et les accents, mais refuse un autre nom', async () => {
+      const w = await createUnverifiedWallet('+2290197000032', 'Aïcha Dossou');
+      await http.post(`/wallets/${w.id}/verification`).send({ ownerName: 'Koffi Mensah' }).expect(422);
+      const verified = (await http.post(`/wallets/${w.id}/verification`).send({ ownerName: '  aicha   DOSSOU ' }).expect(201)).body;
+      expect(verified.verifiedAt).not.toBeNull();
+    });
+  });
+
+  describe('plafond journalier (D2, D3)', () => {
+    it('refuse la sortie qui dépasse le plafond et laisse le solde intact', async () => {
+      const coop = await createWallet('+2290197000033', 'Coopérative plafonnée');
+      const producer = await createWallet('+2290197000034', 'Producteur');
+      await http.post(`/wallets/${coop.id}/deposits`).send({ amount: 100000 }).expect(201);
+      await http.put(`/wallets/${coop.id}/daily-limit`).send({ limit: 30000 }).expect(200);
+
+      await http.post('/transfers').send({ fromWalletId: coop.id, toWalletId: producer.id, amount: 20000 }).expect(201);
+      const res = await http
+        .post('/transfers')
+        .send({ fromWalletId: coop.id, toWalletId: producer.id, amount: 15000 })
+        .expect(422);
+      expect(res.body.message).toContain('Plafond journalier dépassé');
+      expect(await balanceOf(coop.id)).toBe(80000);
+    });
+
+    it('retire le plafond quand la limite est mise à null', async () => {
+      const w = await createWallet('+2290197000035');
+      await http.put(`/wallets/${w.id}/daily-limit`).send({ limit: 1000 }).expect(200);
+      await http.put(`/wallets/${w.id}/daily-limit`).send({ limit: null }).expect(200);
+      await http.post(`/wallets/${w.id}/deposits`).send({ amount: 5000 }).expect(201);
+      await http.post(`/wallets/${w.id}/withdrawals`).send({ amount: 5000 }).expect(201);
+    });
+  });
+
+  describe('remboursements (E1, E2)', () => {
+    const setup = async () => {
+      const coop = await createWallet('+2290197000036', 'Coopérative remboursements');
+      const producer = await createWallet('+2290197000037', 'Producteur remboursé');
+      await http.post(`/wallets/${coop.id}/deposits`).send({ amount: 50000 }).expect(201);
+      const payment = (
+        await http.post('/transfers').send({ fromWalletId: coop.id, toWalletId: producer.id, amount: 10000 }).expect(201)
+      ).body;
+      return { coop, producer, payment };
+    };
+
+    it('rembourse un transfert par une écriture inverse, sans effacer le paiement d’origine', async () => {
+      const { coop, producer, payment } = await setup();
+      const refund = (await http.post(`/transactions/${payment.id}/refunds`).send({ reference: 'Pesée erronée' }).expect(201)).body;
+
+      expect(refund).toMatchObject({ type: 'REFUND', amount: 10000, fromWalletId: producer.id, toWalletId: coop.id, refundOfId: payment.id });
+      expect(await balanceOf(coop.id)).toBe(50000);
+      expect(await balanceOf(producer.id)).toBe(0);
+      const original = (await http.get(`/transactions/${payment.id}`).expect(200)).body;
+      expect(original).toMatchObject({ type: 'TRANSFER', amount: 10000, refundedAmount: 10000 });
+    });
+
+    it('ne rembourse jamais plus que le montant payé, et ne rembourse pas deux fois le reste', async () => {
+      const { payment } = await setup();
+      await http.post(`/transactions/${payment.id}/refunds`).send({ amount: 6000 }).expect(201);
+
+      const tooMuch = await http.post(`/transactions/${payment.id}/refunds`).send({ amount: 5000 }).expect(422);
+      expect(tooMuch.body.message).toContain('il reste 4000 XOF');
+
+      await http.post(`/transactions/${payment.id}/refunds`).expect(201);
+      const again = await http.post(`/transactions/${payment.id}/refunds`).expect(422);
+      expect(again.body.message).toContain('déjà entièrement remboursé');
+    });
+
+    it('ne rejoue pas un remboursement avec la même clé d’idempotence', async () => {
+      const { coop, payment } = await setup();
+      const send = () =>
+        http.post(`/transactions/${payment.id}/refunds`).set('Idempotency-Key', 'remb-1').send({ amount: 2500 }).expect(201);
+      const first = (await send()).body;
+      const second = (await send()).body;
+      expect(second.id).toBe(first.id);
+      expect(await balanceOf(coop.id)).toBe(40000 + 2500);
+    });
+
+    it('refuse de rembourser un dépôt ou un retrait', async () => {
+      const w = await createWallet('+2290197000039');
+      const deposit = (await http.post(`/wallets/${w.id}/deposits`).send({ amount: 1000 }).expect(201)).body;
+      const res = await http.post(`/transactions/${deposit.id}/refunds`).expect(422);
+      expect(res.body.message).toContain('Seul un transfert');
+    });
+
+    it('réserve le remboursement aux rôles caisse et administrateur', async () => {
+      const { payment } = await setup();
+      const agent = signedAs(request(app.getHttpServer()), TEST_API_KEYS.agent);
+      await agent.post(`/transactions/${payment.id}/refunds`).expect(403);
     });
   });
 });

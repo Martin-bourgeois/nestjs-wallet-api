@@ -39,6 +39,21 @@ export class Wallet {
   @Column({ type: 'varchar', default: WalletStatus.ACTIVE })
   status: WalletStatus;
 
+  /** Identité confirmée par la coopérative (D1). Null tant que le titulaire n'est pas vérifié. */
+  @Column({ name: 'verified_at', type: 'timestamp', nullable: true })
+  verifiedAt: Date | null;
+
+  /** Plafond de sorties par jour UTC (D2). Null = pas de plafond. */
+  @Column('bigint', { name: 'daily_limit', nullable: true, transformer: bigintTransformer })
+  dailyLimit: number | null;
+
+  /** Sorties déjà enregistrées pour le jour `outflowDay` (UTC, format AAAA-MM-JJ). */
+  @Column('bigint', { name: 'outflow_today', default: 0, transformer: bigintTransformer })
+  outflowToday: number;
+
+  @Column({ name: 'outflow_day', type: 'varchar', nullable: true })
+  outflowDay: string | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamp' })
   createdAt: Date;
 

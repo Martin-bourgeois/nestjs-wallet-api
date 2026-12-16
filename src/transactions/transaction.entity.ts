@@ -14,6 +14,7 @@ export enum TransactionType {
   DEPOSIT = 'DEPOSIT',
   WITHDRAWAL = 'WITHDRAWAL',
   TRANSFER = 'TRANSFER',
+  REFUND = 'REFUND',
 }
 
 export enum TransactionStatus {
@@ -46,6 +47,14 @@ export class Transaction {
   /** Référence libre (n° d'opération opérateur, motif…) */
   @Column({ type: 'varchar', nullable: true })
   reference: string | null;
+
+  /** Pour un remboursement : identifiant du transfert d'origine */
+  @Column({ name: 'refund_of_id', type: 'uuid', nullable: true })
+  refundOfId: string | null;
+
+  /** Montant déjà remboursé sur ce transfert (E2). Jamais supérieur à `amount`. */
+  @Column('bigint', { name: 'refunded_amount', default: 0, transformer: bigintTransformer })
+  refundedAmount: number;
 
   /** Clé fournie par le client pour rejouer une requête sans double débit */
   @Column({ name: 'idempotency_key', type: 'varchar', nullable: true, unique: true })

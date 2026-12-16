@@ -1,7 +1,14 @@
-import { Body, Controller, Headers, HttpCode, Param, ParseUUIDPipe, Post } from '@nestjs/common';
-import { ApiHeader, ApiOkResponse, ApiTags, ApiUnprocessableEntityResponse } from '@nestjs/swagger';
+import { Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import {
+  ApiHeader,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiTags,
+  ApiUnprocessableEntityResponse,
+} from '@nestjs/swagger';
 import { Roles } from '../auth/auth.decorators';
 import { AmountDto } from './dto/amount.dto';
+import { RefundDto } from './dto/refund.dto';
 import { TransferDto } from './dto/transfer.dto';
 import { TransactionsService } from './transactions.service';
 
@@ -39,6 +46,27 @@ export class TransactionsController {
     @Headers('idempotency-key') idempotencyKey?: string,
   ) {
     return this.transactions.withdraw(walletId, dto.amount, dto.reference, idempotencyKey);
+  }
+
+  @Get('transactions/:id')
+  @ApiOkResponse({ description: 'Opération, avec le montant déjà remboursé' })
+  @ApiNotFoundResponse({ description: 'Opération introuvable' })
+  findOne(@Param('id', ParseUUIDPipe) id: string) {
+    return this.transactions.findTransaction(id);
+  }
+
+  @Post('transactions/:id/refunds')
+  @Roles('treasurer', 'admin')
+  @HttpCode(201)
+  @ApiHeader(IDEMPOTENCY_HEADER)
+  @ApiOkResponse({ description: 'Remboursement exécuté (écriture inverse du transfert)' })
+  @ApiUnprocessableEntityResponse({ description: 'Montant supérieur au reste remboursable, ou destinataire à court de fonds' })
+  refund(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RefundDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    return this.transactions.refund(id, dto.amount, dto.reference, idempotencyKey);
   }
 
   @Post('transfers')

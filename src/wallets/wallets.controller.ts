@@ -1,8 +1,10 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { Roles } from '../auth/auth.decorators';
 import { TransactionsService } from '../transactions/transactions.service';
 import { CreateWalletDto } from './dto/create-wallet.dto';
+import { DailyLimitDto } from './dto/daily-limit.dto';
+import { VerifyWalletDto } from './dto/verify-wallet.dto';
 import { WalletsService } from './wallets.service';
 
 @ApiTags('Portefeuilles')
@@ -18,6 +20,20 @@ export class WalletsController {
   @ApiCreatedResponse({ description: 'Portefeuille créé avec un solde de 0 XOF' })
   create(@Body() dto: CreateWalletDto) {
     return this.walletsService.create(dto);
+  }
+
+  @Post(':id/verification')
+  @Roles('treasurer', 'admin')
+  @ApiOkResponse({ description: 'Identité confirmée : le portefeuille peut recevoir des paiements' })
+  verify(@Param('id', ParseUUIDPipe) id: string, @Body() dto: VerifyWalletDto) {
+    return this.walletsService.verify(id, dto.ownerName);
+  }
+
+  @Put(':id/daily-limit')
+  @Roles('treasurer', 'admin')
+  @ApiOkResponse({ description: 'Plafond journalier de sorties mis à jour' })
+  setDailyLimit(@Param('id', ParseUUIDPipe) id: string, @Body() dto: DailyLimitDto) {
+    return this.walletsService.setDailyLimit(id, dto.limit ?? null);
   }
 
   @Get(':id')

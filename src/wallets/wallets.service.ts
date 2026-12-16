@@ -1,8 +1,15 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { CreateWalletDto } from './dto/create-wallet.dto';
 import { Wallet } from './wallet.entity';
+
+/** Compare deux noms sans tenir compte de la casse, des accents ni des espaces multiples */
+export function sameName(a: string, b: string): boolean {
+  const normalize = (value: string) =>
+    value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  return normalize(a) === normalize(b);
+}
 
 @Injectable()
 export class WalletsService {
@@ -22,5 +29,24 @@ export class WalletsService {
       throw new NotFoundException(`Portefeuille ${id} introuvable`);
     }
     return wallet;
+  }
+
+  /** Vérification d'identité (D1) : le nom confirmé doit correspondre au titulaire enregistré */
+  async verify(id: string, confirmedOwnerName: string): Promise<Wallet> {
+    const wallet = await this.findOne(id);
+    if (!sameName(wallet.ownerName, confirmedOwnerName)) {
+      throw new UnprocessableEntityException(
+        'Le nom confirmé ne correspond pas au titulaire du portefeuille',
+      );
+    }
+    wallet.verifiedAt = new Date();
+    return this.wallets.save(wallet);
+  }
+
+  /** Plafond journalier de sorties (D2). null supprime le plafond. */
+  async setDailyLimit(id: string, limit: number | null): Promise<Wallet> {
+    const wallet = await this.findOne(id);
+    wallet.dailyLimit = limit;
+    return this.wallets.save(wallet);
   }
 }

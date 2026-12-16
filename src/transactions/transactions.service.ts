@@ -6,7 +6,10 @@ import {
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
+import { AuditKind } from '../audit/audit-event.entity';
+import { AuditService } from '../audit/audit.service';
 import { Wallet, WalletStatus } from '../wallets/wallet.entity';
+import { DailyLimitExceededError, RecipientNotVerifiedError } from './control-errors';
 import { EntryDirection, EXTERNAL_ACCOUNT, LedgerEntry } from './ledger-entry.entity';
 import { Transaction, TransactionType } from './transaction.entity';
 
@@ -38,7 +41,10 @@ function sqlAmount(amount: number): string {
 
 @Injectable()
 export class TransactionsService {
-  constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
+  constructor(
+    @InjectDataSource() private readonly dataSource: DataSource,
+    private readonly audit: AuditService,
+  ) {}
 
   /** Cash-in : l'argent entre dans le portefeuille depuis l'extérieur (agent, mobile money…) */
   deposit(walletId: string, amount: number, reference?: string, idempotencyKey?: string) {
@@ -151,6 +157,7 @@ export class TransactionsService {
         const replay = await this.findRefundReplay(transactionId, idempotencyKey, requestedAmount);
         if (replay) return replay;
       }
+      await this.journalControlRefusal(error);
       throw error;
     }
   }
@@ -191,6 +198,7 @@ export class TransactionsService {
         const replay = await this.findReplay(movement);
         if (replay) return replay;
       }
+      await this.journalControlRefusal(error);
       throw error;
     }
   }
@@ -311,7 +319,8 @@ export class TransactionsService {
         );
       }
       const spentToday = wallet.outflowDay === today ? wallet.outflowToday : 0;
-      throw new UnprocessableEntityException(
+      throw new DailyLimitExceededError(
+        walletId,
         `Plafond journalier dépassé : ${wallet.dailyLimit} XOF par jour, ${spentToday} XOF déjà sortis aujourd’hui`,
       );
     }
@@ -323,7 +332,7 @@ export class TransactionsService {
       throw new UnprocessableEntityException(`Le portefeuille ${walletId} est gelé`);
     }
     if (!wallet.verifiedAt) {
-      throw new UnprocessableEntityException('Le destinataire n’a pas d’identité vérifiée : paiement refusé');
+      throw new RecipientNotVerifiedError(walletId);
     }
   }
 
@@ -344,6 +353,15 @@ export class TransactionsService {
     const wallet = await manager.findOne(Wallet, { where: { id: walletId } });
     if (!wallet) throw new NotFoundException(`Portefeuille ${walletId} introuvable`);
     return wallet;
+  }
+
+  /** Les refus de contrôle sont conservés dans le journal ; l'écriture se fait après l'annulation SQL */
+  private async journalControlRefusal(error: unknown): Promise<void> {
+    if (error instanceof DailyLimitExceededError) {
+      await this.audit.record(AuditKind.DAILY_LIMIT_REFUSED, error.walletId, error.message);
+    } else if (error instanceof RecipientNotVerifiedError) {
+      await this.audit.record(AuditKind.RECIPIENT_NOT_VERIFIED, error.walletId, error.message);
+    }
   }
 
   private isUniqueViolation(error: unknown): boolean {

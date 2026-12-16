@@ -284,4 +284,35 @@ describe('Wallet API (e2e)', () => {
       await agent.post(`/transactions/${payment.id}/refunds`).expect(403);
     });
   });
+
+  describe('journal des contrôles (D4)', () => {
+    it('journalise une vérification refusée, un refus de plafond et un destinataire non vérifié', async () => {
+      const coop = await createWallet('+2290197000050', 'Coopérative journal');
+      const unverified = await createUnverifiedWallet('+2290197000051', 'Dossier incomplet');
+      const producer = await createWallet('+2290197000052', 'Producteur journal');
+      await http.post(`/wallets/${coop.id}/deposits`).send({ amount: 20000 }).expect(201);
+      await http.put(`/wallets/${coop.id}/daily-limit`).send({ limit: 5000 }).expect(200);
+
+      await http.post(`/wallets/${unverified.id}/verification`).send({ ownerName: 'Autre personne' }).expect(422);
+      await http.post('/transfers').send({ fromWalletId: coop.id, toWalletId: unverified.id, amount: 100 }).expect(422);
+      await http.post('/transfers').send({ fromWalletId: coop.id, toWalletId: producer.id, amount: 6000 }).expect(422);
+
+      const events = (await http.get('/audit?limit=500').expect(200)).body as { kind: string; walletId: string }[];
+      expect(events).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ kind: 'VERIFICATION_REJECTED', walletId: unverified.id }),
+          expect.objectContaining({ kind: 'RECIPIENT_NOT_VERIFIED', walletId: unverified.id }),
+          expect.objectContaining({ kind: 'DAILY_LIMIT_REFUSED', walletId: coop.id }),
+        ]),
+      );
+
+      const onlyLimits = (await http.get('/audit?kind=DAILY_LIMIT_REFUSED').expect(200)).body;
+      expect(onlyLimits.every((e: { kind: string }) => e.kind === 'DAILY_LIMIT_REFUSED')).toBe(true);
+    });
+
+    it('réserve le journal à la caisse et à l’administrateur', async () => {
+      const agent = signedAs(request(app.getHttpServer()), TEST_API_KEYS.agent);
+      await agent.get('/audit').expect(403);
+    });
+  });
 });

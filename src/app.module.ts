@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { ENTITIES } from './entities';
 import { HealthController } from './health.controller';
@@ -21,6 +22,7 @@ import { WalletsModule } from './wallets/wallets.module';
       }),
     }),
     AuthModule,
+    AuditModule,
     WalletsModule,
     TransactionsModule,
   ],

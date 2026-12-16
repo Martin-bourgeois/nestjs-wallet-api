@@ -1,6 +1,8 @@
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { AuditKind } from '../audit/audit-event.entity';
+import { AuditService } from '../audit/audit.service';
 import { CreateWalletDto } from './dto/create-wallet.dto';
 import { Wallet } from './wallet.entity';
 
@@ -13,7 +15,10 @@ export function sameName(a: string, b: string): boolean {
 
 @Injectable()
 export class WalletsService {
-  constructor(@InjectRepository(Wallet) private readonly wallets: Repository<Wallet>) {}
+  constructor(
+    @InjectRepository(Wallet) private readonly wallets: Repository<Wallet>,
+    private readonly audit: AuditService,
+  ) {}
 
   async create(dto: CreateWalletDto): Promise<Wallet> {
     const existing = await this.wallets.findOne({ where: { phone: dto.phone } });
@@ -35,11 +40,13 @@ export class WalletsService {
   async verify(id: string, confirmedOwnerName: string): Promise<Wallet> {
     const wallet = await this.findOne(id);
     if (!sameName(wallet.ownerName, confirmedOwnerName)) {
+      await this.audit.record(AuditKind.VERIFICATION_REJECTED, id, 'Nom confirmé différent du titulaire enregistré');
       throw new UnprocessableEntityException(
         'Le nom confirmé ne correspond pas au titulaire du portefeuille',
       );
     }
     wallet.verifiedAt = new Date();
+    await this.audit.record(AuditKind.VERIFICATION_CONFIRMED, id, 'Identité du titulaire confirmée');
     return this.wallets.save(wallet);
   }
 

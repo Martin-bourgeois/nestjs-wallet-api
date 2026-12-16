@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { DataType, newDb } from 'pg-mem';
 import { DataSource } from 'typeorm';
+import { AuditModule } from '../src/audit/audit.module';
 import { AuthModule } from '../src/auth/auth.module';
 import { ENTITIES } from '../src/entities';
 import { HealthController } from '../src/health.controller';
@@ -47,6 +48,7 @@ export async function createTestApp(): Promise<{ app: INestApplication; dataSour
         },
       }),
       AuthModule,
+      AuditModule,
       WalletsModule,
       TransactionsModule,
     ],

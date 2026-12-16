@@ -101,6 +101,7 @@ Chaque requête doit porter une clé API dans l'en-tête `X-Api-Key`. Les clés 
 | POST | `/transfers` | Transfert entre portefeuilles (destinataire vérifié) |
 | GET | `/transactions/:id` | Consulter une opération et le montant déjà remboursé |
 | POST | `/transactions/:id/refunds` | Rembourser un transfert, en totalité ou en partie |
+| GET | `/audit` | Journal des vérifications et refus automatiques (caisse, administrateur) |
 | GET | `/health` | État de l'API (public) |
 
 Codes d'erreur : `400` données invalides · `401` clé API absente ou inconnue · `403` rôle insuffisant · `404` introuvable · `409` numéro déjà utilisé ou clé d'idempotence réutilisée · `422` règle métier refusée (solde, plafond, destinataire non vérifié, remboursement impossible).
@@ -132,7 +133,7 @@ Pour chaque opération, la somme des débits est égale à la somme des crédits
 npm run test:e2e
 ```
 
-Les 17 tests couvrent aussi l'authentification et les rôles. Ils tournent sur une base PostgreSQL **en mémoire** ([pg-mem](https://github.com/oguimbal/pg-mem)) : aucun serveur n'est nécessaire. Ils couvrent les validations, le solde insuffisant, les transferts, l'idempotence et la cohérence du grand livre.
+Les 28 tests couvrent l'authentification, les rôles, la vérification, les plafonds, les remboursements et le journal. Ils tournent sur une base PostgreSQL **en mémoire** ([pg-mem](https://github.com/oguimbal/pg-mem)) : aucun serveur n'est nécessaire. Ils couvrent les validations, le solde insuffisant, les transferts, l'idempotence et la cohérence du grand livre.
 
 ## Pistes d'évolution
 

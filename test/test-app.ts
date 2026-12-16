@@ -3,14 +3,28 @@ import { Test } from '@nestjs/testing';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { DataType, newDb } from 'pg-mem';
 import { DataSource } from 'typeorm';
+import { AuthModule } from '../src/auth/auth.module';
 import { ENTITIES } from '../src/entities';
 import { HealthController } from '../src/health.controller';
 import { setupApp } from '../src/setup-app';
 import { TransactionsModule } from '../src/transactions/transactions.module';
 import { WalletsModule } from '../src/wallets/wallets.module';
 
+/** Clés API de test, une par rôle */
+export const TEST_API_KEYS = {
+  treasurer: 'cle-test-tresorerie',
+  agent: 'cle-test-agent',
+  admin: 'cle-test-admin',
+} as const;
+
 /** Démarre l'API sur une base PostgreSQL en mémoire (pg-mem) : aucun serveur requis */
 export async function createTestApp(): Promise<{ app: INestApplication; dataSource: DataSource }> {
+  process.env.API_KEYS = [
+    `${TEST_API_KEYS.treasurer}:treasurer`,
+    `${TEST_API_KEYS.agent}:agent`,
+    `${TEST_API_KEYS.admin}:admin`,
+  ].join(',');
+
   const db = newDb({ autoCreateForeignKeyIndices: true });
   db.public.registerFunction({ name: 'current_database', implementation: () => 'test' });
   db.public.registerFunction({ name: 'version', implementation: () => 'PostgreSQL 16 (pg-mem)' });
@@ -32,6 +46,7 @@ export async function createTestApp(): Promise<{ app: INestApplication; dataSour
           return dataSource;
         },
       }),
+      AuthModule,
       WalletsModule,
       TransactionsModule,
     ],

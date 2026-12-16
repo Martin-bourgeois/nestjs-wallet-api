@@ -55,19 +55,36 @@ npm run start:dev
 ## Exemple d'utilisation
 
 ```bash
-# 1. Créer deux portefeuilles
+# 1. Créer deux portefeuilles (clé agent ou caisse)
 curl -X POST localhost:3001/wallets -H 'Content-Type: application/json' \
+  -H 'X-Api-Key: <CLE_AGENT>' \
   -d '{"ownerName":"Aïcha Dossou","phone":"+2290197000001"}'
 
-# 2. Dépôt de 10 000 XOF
+# 2. Dépôt de 10 000 XOF (clé caisse uniquement)
 curl -X POST localhost:3001/wallets/<ID_A>/deposits -H 'Content-Type: application/json' \
+  -H 'X-Api-Key: <CLE_CAISSE>' \
   -d '{"amount":10000,"reference":"MOMO-123"}'
 
-# 3. Transfert idempotent de 4 000 XOF (rejouable sans risque)
+# 3. Transfert idempotent de 4 000 XOF (rejouable sans risque, clé caisse)
 curl -X POST localhost:3001/transfers -H 'Content-Type: application/json' \
+  -H 'X-Api-Key: <CLE_CAISSE>' \
   -H 'Idempotency-Key: transfert-001' \
   -d '{"fromWalletId":"<ID_A>","toWalletId":"<ID_B>","amount":4000}'
 ```
+
+## Authentification et rôles
+
+Chaque requête doit porter une clé API dans l'en-tête `X-Api-Key`. Les clés sont fournies par la variable `API_KEYS`, au format `clé:rôle` séparé par des virgules :
+
+| Rôle | Peut créer un portefeuille | Peut déposer, retirer, transférer | Peut consulter |
+|---|:---:|:---:|:---:|
+| `agent` | oui | non | oui |
+| `treasurer` (caisse) | oui | oui | oui |
+| `admin` | oui | oui | oui |
+
+- `GET /health` reste accessible sans clé.
+- Sans `API_KEYS`, ou avec une clé inconnue, l'API répond `401`. Un rôle insuffisant donne `403`.
+- Les clés de démonstration du `docker-compose.yml` sont publiques : à remplacer avant toute mise en production.
 
 ## Endpoints
 
@@ -105,12 +122,12 @@ Pour chaque opération, la somme des débits est égale à la somme des crédits
 npm run test:e2e
 ```
 
-Les tests de bout en bout tournent sur une base PostgreSQL **en mémoire** ([pg-mem](https://github.com/oguimbal/pg-mem)) : aucun serveur n'est nécessaire. Ils couvrent les validations, le solde insuffisant, les transferts, l'idempotence et la cohérence du grand livre.
+Les 17 tests couvrent aussi l'authentification et les rôles. Ils tournent sur une base PostgreSQL **en mémoire** ([pg-mem](https://github.com/oguimbal/pg-mem)) : aucun serveur n'est nécessaire. Ils couvrent les validations, le solde insuffisant, les transferts, l'idempotence et la cohérence du grand livre.
 
 ## Pistes d'évolution
 
 - Webhooks d'opérateurs mobile money (FedaPay, MTN MoMo, Moov Money)
-- Authentification (JWT) et rôles agent / client
+- Authentification par JWT et rôles côté client (producteur)
 - Plafonds journaliers et règles anti-fraude
 - Migrations TypeORM à la place de `synchronize`
 

@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { Roles } from '../auth/auth.decorators';
 import { TransactionsService } from '../transactions/transactions.service';
 import { CreateWalletDto } from './dto/create-wallet.dto';
 import { WalletsService } from './wallets.service';
@@ -13,6 +14,7 @@ export class WalletsController {
   ) {}
 
   @Post()
+  @Roles('agent', 'treasurer', 'admin')
   @ApiCreatedResponse({ description: 'Portefeuille créé avec un solde de 0 XOF' })
   create(@Body() dto: CreateWalletDto) {
     return this.walletsService.create(dto);

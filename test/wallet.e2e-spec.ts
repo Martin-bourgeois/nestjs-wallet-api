@@ -1,14 +1,24 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { createTestApp } from './test-app';
+import { createTestApp, TEST_API_KEYS } from './test-app';
+
+/** Requêtes HTTP signées avec une clé API (en-tête X-Api-Key) */
+function signedAs(agent: ReturnType<typeof request>, key: string) {
+  return {
+    get: (url: string) => agent.get(url).set('X-Api-Key', key),
+    post: (url: string) => agent.post(url).set('X-Api-Key', key),
+    options: (url: string) => agent.options(url),
+  };
+}
 
 describe('Wallet API (e2e)', () => {
   let app: INestApplication;
-  let http: ReturnType<typeof request>;
+  // Par défaut, la caisse (rôle treasurer) : elle peut tout faire sur les portefeuilles
+  let http: ReturnType<typeof signedAs>;
 
   beforeEach(async () => {
     ({ app } = await createTestApp());
-    http = request(app.getHttpServer());
+    http = signedAs(request(app.getHttpServer()), TEST_API_KEYS.treasurer);
   });
 
   afterEach(async () => {
@@ -129,5 +139,36 @@ describe('Wallet API (e2e)', () => {
       .post('/wallets/7c0b8a1e-4a8d-4f4e-9a52-2f8f2a1b9c11/deposits')
       .send({ amount: 100 })
       .expect(404);
+  });
+
+  describe('authentification et rôles', () => {
+    const anonymous = () => request(app.getHttpServer());
+
+    it('laisse la sonde de santé accessible sans clé', async () => {
+      await anonymous().get('/health').expect(200);
+    });
+
+    it('refuse toute requête sans clé ou avec une clé inconnue', async () => {
+      await anonymous().post('/wallets').send({ ownerName: 'X', phone: '+2290197000020' }).expect(401);
+      await anonymous()
+        .get('/wallets/7c0b8a1e-4a8d-4f4e-9a52-2f8f2a1b9c11')
+        .set('X-Api-Key', 'clé-inventée')
+        .expect(401);
+    });
+
+    it('permet à un agent de créer un portefeuille mais pas de mouvement d’argent', async () => {
+      const agent = signedAs(request(app.getHttpServer()), TEST_API_KEYS.agent);
+      const wallet = (await agent.post('/wallets').send({ ownerName: 'Agent', phone: '+2290197000021' }).expect(201)).body;
+
+      await agent.post(`/wallets/${wallet.id}/deposits`).send({ amount: 1000 }).expect(403);
+      await agent.post('/transfers').send({ fromWalletId: wallet.id, toWalletId: wallet.id, amount: 1 }).expect(403);
+      expect((await agent.get(`/wallets/${wallet.id}`).expect(200)).body.balance).toBe(0);
+    });
+
+    it('permet à l’administrateur de tout faire', async () => {
+      const admin = signedAs(request(app.getHttpServer()), TEST_API_KEYS.admin);
+      const wallet = (await admin.post('/wallets').send({ ownerName: 'Admin', phone: '+2290197000022' }).expect(201)).body;
+      await admin.post(`/wallets/${wallet.id}/deposits`).send({ amount: 500 }).expect(201);
+    });
   });
 });

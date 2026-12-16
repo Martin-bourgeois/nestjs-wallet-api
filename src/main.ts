@@ -12,6 +12,8 @@ async function bootstrap() {
       'API de portefeuille électronique : dépôts, retraits, transferts, comptabilité en partie double et idempotence.',
     )
     .setVersion('1.0')
+    .addApiKey({ type: 'apiKey', in: 'header', name: 'X-Api-Key' }, 'api-key')
+    .addSecurityRequirements('api-key')
     .build();
   SwaggerModule.setup('docs', app, SwaggerModule.createDocument(app, config));
 

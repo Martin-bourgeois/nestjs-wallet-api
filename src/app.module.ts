@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { AuthModule } from './auth/auth.module';
 import { ENTITIES } from './entities';
 import { HealthController } from './health.controller';
 import { TransactionsModule } from './transactions/transactions.module';
@@ -19,6 +20,7 @@ import { WalletsModule } from './wallets/wallets.module';
         synchronize: config.get<string>('DB_SYNCHRONIZE', 'true') === 'true',
       }),
     }),
+    AuthModule,
     WalletsModule,
     TransactionsModule,
   ],

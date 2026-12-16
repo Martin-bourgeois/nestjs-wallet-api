@@ -1,10 +1,16 @@
 const baseUrl = (process.env.API_URL ?? 'http://localhost:3001').replace(/\/$/, '');
+const apiKey = process.env.API_KEY;
 const suffix = String(Date.now()).slice(-8);
+
+if (!apiKey) {
+  console.error('Définissez API_KEY avec une clé du rôle treasurer (voir API_KEYS dans docker-compose.yml).');
+  process.exit(1);
+}
 
 async function post(path, body, headers = {}) {
   const response = await fetch(`${baseUrl}${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...headers },
+    headers: { 'Content-Type': 'application/json', 'X-Api-Key': apiKey, ...headers },
     body: JSON.stringify(body),
   });
   const result = await response.json();
@@ -15,7 +21,7 @@ async function post(path, body, headers = {}) {
 }
 
 async function get(path) {
-  const response = await fetch(`${baseUrl}${path}`);
+  const response = await fetch(`${baseUrl}${path}`, { headers: { 'X-Api-Key': apiKey } });
   const result = await response.json();
   if (!response.ok) {
     throw new Error(`${response.status} ${response.statusText}: ${JSON.stringify(result)}`);

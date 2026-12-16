@@ -1,5 +1,6 @@
 import { Body, Controller, Headers, HttpCode, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { ApiHeader, ApiOkResponse, ApiTags, ApiUnprocessableEntityResponse } from '@nestjs/swagger';
+import { Roles } from '../auth/auth.decorators';
 import { AmountDto } from './dto/amount.dto';
 import { TransferDto } from './dto/transfer.dto';
 import { TransactionsService } from './transactions.service';
@@ -16,6 +17,7 @@ export class TransactionsController {
   constructor(private readonly transactions: TransactionsService) {}
 
   @Post('wallets/:id/deposits')
+  @Roles('treasurer', 'admin')
   @HttpCode(201)
   @ApiHeader(IDEMPOTENCY_HEADER)
   deposit(
@@ -27,6 +29,7 @@ export class TransactionsController {
   }
 
   @Post('wallets/:id/withdrawals')
+  @Roles('treasurer', 'admin')
   @HttpCode(201)
   @ApiHeader(IDEMPOTENCY_HEADER)
   @ApiUnprocessableEntityResponse({ description: 'Solde insuffisant ou portefeuille gelé' })
@@ -39,6 +42,7 @@ export class TransactionsController {
   }
 
   @Post('transfers')
+  @Roles('treasurer', 'admin')
   @HttpCode(201)
   @ApiHeader(IDEMPOTENCY_HEADER)
   @ApiOkResponse({ description: 'Transfert exécuté' })

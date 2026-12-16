@@ -18,6 +18,8 @@ services:
       DATABASE_URL: postgres://wallet:wallet@db:5432/wallet
       DB_SYNCHRONIZE: "true"
       CORS_ORIGINS: "http://localhost:8080,http://127.0.0.1:8080"
+      # Clés de démonstration uniquement : à remplacer en production
+      API_KEYS: "demo-caisse-a-remplacer:treasurer,demo-agent-a-remplacer:agent"
     ports:
       - "3001:3000"
     depends_on:

@@ -72,15 +72,18 @@ await post(
   { 'Idempotency-Key': `demo-kossi-${suffix}` },
 );
 
+// Relecture de l'état réel (après vérification et virements), pas des réponses de création
+const summarize = async (wallet) => {
+  const current = await get(`/wallets/${wallet.id}`);
+  return { id: current.id, ownerName: current.ownerName, balance: current.balance, verified: current.verifiedAt !== null };
+};
+
 console.log(
   JSON.stringify(
     {
       api: baseUrl,
-      cooperative: { ...cooperative, balance: (await get(`/wallets/${cooperative.id}`)).balance },
-      producers: [
-        { ...awa, balance: (await get(`/wallets/${awa.id}`)).balance },
-        { ...kossi, balance: (await get(`/wallets/${kossi.id}`)).balance },
-      ],
+      cooperative: await summarize(cooperative),
+      producers: [await summarize(awa), await summarize(kossi)],
     },
     null,
     2,

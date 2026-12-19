@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  Inject,
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
@@ -12,6 +13,7 @@ import { Wallet, WalletStatus } from '../wallets/wallet.entity';
 import { DailyLimitExceededError, RecipientNotVerifiedError } from './control-errors';
 import { EntryDirection, EXTERNAL_ACCOUNT, LedgerEntry } from './ledger-entry.entity';
 import { Transaction, TransactionType } from './transaction.entity';
+import { WALLET_LOCKER, WalletLocker } from './wallet-locker';
 
 interface Movement {
   type: TransactionType;
@@ -44,6 +46,7 @@ export class TransactionsService {
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly audit: AuditService,
+    @Inject(WALLET_LOCKER) private readonly locker: WalletLocker,
   ) {}
 
   /** Cash-in : l'argent entre dans le portefeuille depuis l'extérieur (agent, mobile money…) */
@@ -205,7 +208,12 @@ export class TransactionsService {
 
   /** Écrit une opération et ses deux écritures comptables, à l'intérieur d'une transaction SQL */
   private async post(manager: EntityManager, movement: Movement): Promise<Transaction> {
-    // 0. Contrôles en lecture seule : aucun solde n'est touché si le destinataire ne peut pas recevoir
+    // 0. Verrous dans un ordre unique, avant toute lecture ou écriture de solde
+    await this.locker.lock(
+      manager,
+      [movement.fromWalletId, movement.toWalletId].filter((id): id is string => id !== null),
+    );
+    // Contrôles en lecture seule : aucun solde n'est touché si le destinataire ne peut pas recevoir
     if (movement.toWalletId && movement.requiresVerifiedRecipient) {
       await this.assertCanReceive(manager, movement.toWalletId);
     }

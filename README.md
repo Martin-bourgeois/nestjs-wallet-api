@@ -135,6 +135,27 @@ npm run test:e2e
 
 Les 28 tests couvrent l'authentification, les rôles, la vérification, les plafonds, les remboursements et le journal. Ils tournent sur une base PostgreSQL **en mémoire** ([pg-mem](https://github.com/oguimbal/pg-mem)) : aucun serveur n'est nécessaire. Ils couvrent les validations, le solde insuffisant, les transferts, l'idempotence et la cohérence du grand livre.
 
+## Concurrence
+
+Des requêtes simultanées peuvent viser le même portefeuille au même instant. Quatre scénarios les lancent en parallèle contre une vraie base PostgreSQL :
+
+| Scénario | Ce qu'il prouve |
+|---|---|
+| 50 retraits simultanés sur 20 000 XOF | exactement 20 réussissent, le solde ne devient jamais négatif |
+| 15 virements simultanés avec la même clé d'idempotence | un seul mouvement d'argent, une seule transaction |
+| 40 virements en sens opposés entre deux portefeuilles | aucun interblocage, le total reste constant |
+| 30 retraits simultanés sous un plafond journalier | le total sorti ne dépasse jamais le plafond |
+
+Les virements prennent les verrous des portefeuilles dans un **ordre unique** (identifiant croissant, `SELECT … FOR UPDATE`) avant toute écriture. Sans cette règle, deux virements en sens inverse s'interbloquaient : PostgreSQL annulait une requête et l'API répondait 500 (32 requêtes sur 40 dans nos mesures avant correction). Les débits restent des mises à jour conditionnelles, donc le solde est vérifié sur la dernière version de la ligne.
+
+```bash
+docker run -d --name wallet-pg -e POSTGRES_USER=wallet -e POSTGRES_PASSWORD=wallet \
+  -e POSTGRES_DB=wallet_test -p 5432:5432 postgres:16-alpine
+PG_TEST_URL=postgres://wallet:wallet@localhost:5432/wallet_test npm run test:e2e -- concurrency
+```
+
+La base est recréée à chaque lancement : ne pointez pas `PG_TEST_URL` vers une base utile. La CI exécute ces tests dans un job dédié avec un service PostgreSQL.
+
 ## Pistes d'évolution
 
 - Webhooks d'opérateurs mobile money (FedaPay, MTN MoMo, Moov Money)

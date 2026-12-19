@@ -84,6 +84,7 @@ Chaque requête doit porter une clé API dans l'en-tête `X-Api-Key`. Les clés 
 
 - `GET /health` reste accessible sans clé.
 - Sans `API_KEYS`, ou avec une clé inconnue, l'API répond `401`. Un rôle insuffisant donne `403`.
+- Chaque clé est limitée à `RATE_LIMIT_PER_MINUTE` requêtes par minute (600 par défaut). Au-delà, l'API répond `429` avec un en-tête `Retry-After`. Le compteur est en mémoire : avec plusieurs instances, il faut un compteur partagé (voir `RateLimiter` dans `src/rate-limit/`).
 - Les clés de démonstration du `docker-compose.yml` sont publiques : à remplacer avant toute mise en production.
 
 ## Endpoints

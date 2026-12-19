@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
+import { RateLimitModule } from './rate-limit/rate-limit.module';
 import { ENTITIES } from './entities';
 import { HealthController } from './health.controller';
 import { TransactionsModule } from './transactions/transactions.module';
@@ -22,6 +23,7 @@ import { WalletsModule } from './wallets/wallets.module';
       }),
     }),
     AuthModule,
+    RateLimitModule,
     AuditModule,
     WalletsModule,
     TransactionsModule,

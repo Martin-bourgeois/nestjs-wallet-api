@@ -5,6 +5,7 @@ import { DataType, newDb } from 'pg-mem';
 import { DataSource } from 'typeorm';
 import { AuditModule } from '../src/audit/audit.module';
 import { AuthModule } from '../src/auth/auth.module';
+import { RateLimitModule } from '../src/rate-limit/rate-limit.module';
 import { ENTITIES } from '../src/entities';
 import { HealthController } from '../src/health.controller';
 import { setupApp } from '../src/setup-app';
@@ -97,5 +98,5 @@ class NoWalletLocker implements WalletLocker {
 }
 
 function testModules() {
-  return [AuthModule, AuditModule, WalletsModule, TransactionsModule];
+  return [AuthModule, RateLimitModule, AuditModule, WalletsModule, TransactionsModule];
 }

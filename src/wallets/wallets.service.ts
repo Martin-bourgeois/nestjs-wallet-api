@@ -1,6 +1,7 @@
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { isUniqueViolation } from '../common/db-errors';
 import { AuditKind } from '../audit/audit-event.entity';
 import { AuditService } from '../audit/audit.service';
 import { CreateWalletDto } from './dto/create-wallet.dto';
@@ -20,12 +21,19 @@ export class WalletsService {
     private readonly audit: AuditService,
   ) {}
 
+  /**
+   * La contrainte UNIQUE sur le numéro fait foi : une vérification préalable ne suffirait pas
+   * si deux créations arrivent ensemble. La seconde reçoit alors un 409, pas une erreur serveur.
+   */
   async create(dto: CreateWalletDto): Promise<Wallet> {
-    const existing = await this.wallets.findOne({ where: { phone: dto.phone } });
-    if (existing) {
-      throw new ConflictException('Un portefeuille existe déjà pour ce numéro');
+    try {
+      return await this.wallets.save(this.wallets.create({ ...dto, balance: 0 }));
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictException('Un portefeuille existe déjà pour ce numéro');
+      }
+      throw error;
     }
-    return this.wallets.save(this.wallets.create({ ...dto, balance: 0 }));
   }
 
   async findOne(id: string): Promise<Wallet> {
@@ -36,7 +44,11 @@ export class WalletsService {
     return wallet;
   }
 
-  /** Vérification d'identité (D1) : le nom confirmé doit correspondre au titulaire enregistré */
+  /**
+   * Vérification d'identité (D1) : le nom confirmé doit correspondre au titulaire enregistré.
+   * Seule la colonne concernée est écrite : un enregistrement complet réécrirait le solde lu
+   * avant un mouvement concurrent (mise à jour perdue).
+   */
   async verify(id: string, confirmedOwnerName: string): Promise<Wallet> {
     const wallet = await this.findOne(id);
     if (!sameName(wallet.ownerName, confirmedOwnerName)) {
@@ -45,15 +57,15 @@ export class WalletsService {
         'Le nom confirmé ne correspond pas au titulaire du portefeuille',
       );
     }
-    wallet.verifiedAt = new Date();
+    await this.wallets.update({ id }, { verifiedAt: new Date() });
     await this.audit.record(AuditKind.VERIFICATION_CONFIRMED, id, 'Identité du titulaire confirmée');
-    return this.wallets.save(wallet);
+    return this.findOne(id);
   }
 
-  /** Plafond journalier de sorties (D2). null supprime le plafond. */
+  /** Plafond journalier de sorties (D2). null supprime le plafond. Seule la colonne est écrite. */
   async setDailyLimit(id: string, limit: number | null): Promise<Wallet> {
-    const wallet = await this.findOne(id);
-    wallet.dailyLimit = limit;
-    return this.wallets.save(wallet);
+    await this.findOne(id);
+    await this.wallets.update({ id }, { dailyLimit: limit });
+    return this.findOne(id);
   }
 }

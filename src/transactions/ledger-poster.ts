@@ -2,7 +2,7 @@ import { Inject, Injectable, NotFoundException, UnprocessableEntityException } f
 import { EntityManager } from 'typeorm';
 import { Wallet, WalletStatus } from '../wallets/wallet.entity';
 import { DailyLimitExceededError, RecipientNotVerifiedError } from './control-errors';
-import { EntryDirection, EXTERNAL_ACCOUNT, LedgerEntry } from './ledger-entry.entity';
+import { EntryDirection, EXTERNAL_ACCOUNT, LedgerEntry, WALLET_ACCOUNT } from './ledger-entry.entity';
 import { Transaction } from './transaction.entity';
 import { Movement } from './movement';
 import { WALLET_LOCKER, WalletLocker } from './wallet-locker';
@@ -62,13 +62,13 @@ export class LedgerPoster {
       entries: [
         manager.create(LedgerEntry, {
           walletId: movement.fromWalletId,
-          account: movement.fromWalletId ? 'WALLET' : EXTERNAL_ACCOUNT,
+          account: movement.fromWalletId ? WALLET_ACCOUNT : EXTERNAL_ACCOUNT,
           direction: EntryDirection.DEBIT,
           amount: movement.amount,
         }),
         manager.create(LedgerEntry, {
           walletId: movement.toWalletId,
-          account: movement.toWalletId ? 'WALLET' : EXTERNAL_ACCOUNT,
+          account: movement.toWalletId ? WALLET_ACCOUNT : EXTERNAL_ACCOUNT,
           direction: EntryDirection.CREDIT,
           amount: movement.amount,
         }),

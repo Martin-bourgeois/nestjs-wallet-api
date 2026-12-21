@@ -10,6 +10,8 @@ import { Roles } from '../auth/auth.decorators';
 import { AmountDto } from './dto/amount.dto';
 import { RefundDto } from './dto/refund.dto';
 import { TransferDto } from './dto/transfer.dto';
+import { RefundService } from './refund.service';
+import { TransactionQueries } from './transaction-queries';
 import { TransactionsService } from './transactions.service';
 
 const IDEMPOTENCY_HEADER = {
@@ -21,7 +23,11 @@ const IDEMPOTENCY_HEADER = {
 @ApiTags('Opérations')
 @Controller()
 export class TransactionsController {
-  constructor(private readonly transactions: TransactionsService) {}
+  constructor(
+    private readonly transactions: TransactionsService,
+    private readonly refunds: RefundService,
+    private readonly queries: TransactionQueries,
+  ) {}
 
   @Post('wallets/:id/deposits')
   @Roles('treasurer', 'admin')
@@ -52,7 +58,7 @@ export class TransactionsController {
   @ApiOkResponse({ description: 'Opération, avec le montant déjà remboursé' })
   @ApiNotFoundResponse({ description: 'Opération introuvable' })
   findOne(@Param('id', ParseUUIDPipe) id: string) {
-    return this.transactions.findTransaction(id);
+    return this.queries.findTransaction(id);
   }
 
   @Post('transactions/:id/refunds')
@@ -66,7 +72,7 @@ export class TransactionsController {
     @Body() dto: RefundDto,
     @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    return this.transactions.refund(id, dto.amount, dto.reference, idempotencyKey);
+    return this.refunds.refund(id, dto.amount, dto.reference, idempotencyKey);
   }
 
   @Post('transfers')

@@ -7,7 +7,7 @@ export class AmountDto {
   @IsInt()
   @Min(1)
   @Max(10_000_000)
-  amount: number;
+  amount!: number;
 
   @ApiPropertyOptional({ example: 'MTN-MOMO-123456' })
   @IsOptional()

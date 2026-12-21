@@ -24,47 +24,47 @@ export enum TransactionStatus {
 @Entity('transactions')
 export class Transaction {
   @PrimaryColumn('uuid')
-  id: string;
+  id!: string;
 
   @Column({ type: 'varchar' })
-  type: TransactionType;
+  type!: TransactionType;
 
   @Column({ type: 'varchar', default: TransactionStatus.COMPLETED })
-  status: TransactionStatus;
+  status!: TransactionStatus;
 
   @Column('bigint', { transformer: bigintTransformer })
-  amount: number;
+  amount!: number;
 
   @Column({ default: 'XOF' })
-  currency: string;
+  currency!: string;
 
   @Column({ name: 'from_wallet_id', type: 'uuid', nullable: true })
-  fromWalletId: string | null;
+  fromWalletId!: string | null;
 
   @Column({ name: 'to_wallet_id', type: 'uuid', nullable: true })
-  toWalletId: string | null;
+  toWalletId!: string | null;
 
   /** Référence libre (n° d'opération opérateur, motif…) */
   @Column({ type: 'varchar', nullable: true })
-  reference: string | null;
+  reference!: string | null;
 
   /** Pour un remboursement : identifiant du transfert d'origine */
   @Column({ name: 'refund_of_id', type: 'uuid', nullable: true })
-  refundOfId: string | null;
+  refundOfId!: string | null;
 
   /** Montant déjà remboursé sur ce transfert (E2). Jamais supérieur à `amount`. */
   @Column('bigint', { name: 'refunded_amount', default: 0, transformer: bigintTransformer })
-  refundedAmount: number;
+  refundedAmount!: number;
 
   /** Clé fournie par le client pour rejouer une requête sans double débit */
   @Column({ name: 'idempotency_key', type: 'varchar', nullable: true, unique: true })
-  idempotencyKey: string | null;
+  idempotencyKey!: string | null;
 
   @OneToMany(() => LedgerEntry, (entry) => entry.transaction, { cascade: true })
-  entries: LedgerEntry[];
+  entries!: LedgerEntry[];
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamp' })
-  createdAt: Date;
+  createdAt!: Date;
 
   @BeforeInsert()
   generateId() {

@@ -119,6 +119,41 @@ describeWithPostgres('Concurrence sur PostgreSQL', () => {
     expect((await balanceOf(a)) + (await balanceOf(b))).toBe(10_000);
   });
 
+  it('réglage du plafond pendant des retraits : le solde n’est jamais réécrit avec une valeur périmée', async () => {
+    const wallet = await createWallet('+2290100000007');
+    await deposit(wallet, 50_000);
+
+    const statuses = await fire([
+      ...Array.from({ length: 20 }, () => () =>
+        post(`/wallets/${wallet}/withdrawals`).send({ amount: 1_000 }),
+      ),
+      ...Array.from({ length: 10 }, (_, i) => () =>
+        request(server)
+          .put(`/wallets/${wallet}/daily-limit`)
+          .set('X-Api-Key', key)
+          .send({ limit: 900_000 + i }),
+      ),
+    ]);
+
+    expect(statuses.filter((s) => s >= 500)).toHaveLength(0);
+    expect(await balanceOf(wallet)).toBe(30_000);
+    const check = (await get(`/wallets/${wallet}/ledger-balance`).expect(200)).body;
+    expect(check.consistent).toBe(true);
+  });
+
+  it('même numéro créé en parallèle : un seul portefeuille, les autres reçoivent un conflit', async () => {
+    const phone = '+2290100000008';
+    const statuses = await fire(
+      Array.from({ length: 10 }, () => () =>
+        post('/wallets').send({ ownerName: 'Titulaire doublon', phone }),
+      ),
+    );
+
+    expect(statuses.filter((s) => s === 201)).toHaveLength(1);
+    expect(statuses.filter((s) => s === 409)).toHaveLength(9);
+    expect(statuses.filter((s) => s >= 500)).toHaveLength(0);
+  });
+
   it('plafond journalier en parallèle : le total sorti ne dépasse jamais la limite', async () => {
     const wallet = await createWallet('+2290100000006', 5_000);
     await deposit(wallet, 100_000);

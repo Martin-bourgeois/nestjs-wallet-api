@@ -6,7 +6,7 @@ export class CreateWalletDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(120)
-  ownerName: string;
+  ownerName!: string;
 
   @ApiProperty({
     example: '+2290197000000',
@@ -15,5 +15,5 @@ export class CreateWalletDto {
   @Matches(/^\+[1-9]\d{7,14}$/, {
     message: 'phone doit être au format international, ex. +2290197000000',
   })
-  phone: string;
+  phone!: string;
 }

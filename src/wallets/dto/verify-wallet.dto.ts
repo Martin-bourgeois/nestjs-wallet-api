@@ -7,5 +7,5 @@ export class VerifyWalletDto {
   @IsString()
   @MinLength(2)
   @MaxLength(120)
-  ownerName: string;
+  ownerName!: string;
 }

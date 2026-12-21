@@ -6,12 +6,7 @@
 
 API REST de **portefeuille électronique** (type mobile money) : création de portefeuilles, dépôts, retraits et transferts en francs CFA.
 
-Ce projet reprend les problèmes concrets d'un wallet en production :
-
-- **Comptabilité en partie double** : chaque opération crée un débit et un crédit de même montant. Le solde peut toujours être recalculé depuis le grand livre.
-- **Pas de solde négatif, même sous charge** : le débit est une mise à jour conditionnelle atomique (`balance >= montant`), sans verrou applicatif.
-- **Idempotence** : un client qui renvoie la même requête (coupure réseau, double clic) avec l'en-tête `Idempotency-Key` ne débite pas deux fois.
-- **Montants entiers en XOF**, stockés en `BIGINT` (pas de flottants pour de l'argent).
+Ce projet reprend les problèmes concrets d'un wallet en production. Chaque opération crée un débit et un crédit de même montant (comptabilité en partie double), si bien que le solde peut toujours être recalculé depuis le grand livre. Le débit est une mise à jour conditionnelle atomique (`balance >= montant`), sans verrou applicatif : le solde ne devient jamais négatif, même sous charge. Un client qui renvoie la même requête (coupure réseau, double clic) avec l'en-tête `Idempotency-Key` ne débite pas deux fois. Les montants sont des entiers en XOF, stockés en `BIGINT` : aucun flottant pour de l'argent.
 
 > Projet de démonstration écrit par [Martin Gandigbe](https://linkedin.com/in/martin-gandigbe), chef de projet et chef de produit d'un portefeuille électronique agricole en production.
 
@@ -27,10 +22,7 @@ NestJS 11 · TypeScript · TypeORM · PostgreSQL · Swagger (OpenAPI) · Jest + 
 docker compose up --build
 ```
 
-- API : http://localhost:3001
-- Documentation interactive (Swagger) : http://localhost:3001/docs
-
-L'API est publiée sur le port **3001** de l'hôte pour éviter les conflits avec
+L'API est publiée sur http://localhost:3001 et sa documentation interactive (Swagger) sur http://localhost:3001/docs. Le port **3001** de l'hôte évite les conflits avec
 d'autres services locaux ; le port interne du conteneur reste 3000.
 L'origine Flutter Web `http://localhost:8080` est autorisée pour le développement.
 
@@ -82,10 +74,7 @@ Chaque requête doit porter une clé API dans l'en-tête `X-Api-Key`. Les clés 
 | `treasurer` (caisse) | oui | oui | oui |
 | `admin` | oui | oui | oui |
 
-- `GET /health` reste accessible sans clé.
-- Sans `API_KEYS`, ou avec une clé inconnue, l'API répond `401`. Un rôle insuffisant donne `403`.
-- Chaque clé est limitée à `RATE_LIMIT_PER_MINUTE` requêtes par minute (600 par défaut). Au-delà, l'API répond `429` avec un en-tête `Retry-After`. Le compteur est en mémoire : avec plusieurs instances, il faut un compteur partagé (voir `RateLimiter` dans `src/rate-limit/`).
-- Les clés de démonstration du `docker-compose.yml` sont publiques : à remplacer avant toute mise en production.
+`GET /health` reste accessible sans clé. Sans `API_KEYS`, ou avec une clé inconnue, l'API répond `401` ; un rôle insuffisant donne `403`. Chaque clé est limitée à `RATE_LIMIT_PER_MINUTE` requêtes par minute (600 par défaut) : au-delà, l'API répond `429` avec un en-tête `Retry-After`. Le compteur est en mémoire, donc avec plusieurs instances il faut un compteur partagé (voir `RateLimiter` dans `src/rate-limit/`). Les clés de démonstration du `docker-compose.yml` sont publiques et doivent être remplacées avant toute mise en production.
 
 ## Endpoints
 
@@ -109,9 +98,7 @@ Codes d'erreur : `400` données invalides · `401` clé API absente ou inconnue 
 
 ### Règles de contrôle
 
-- **Vérification (D1)** : un portefeuille reçoit un transfert ou un remboursement seulement après confirmation de son titulaire. Le nom confirmé doit correspondre au nom enregistré, sans tenir compte de la casse ni des accents.
-- **Plafond journalier (D2, D3)** : la somme des sorties d'un portefeuille, pour un jour UTC, ne peut dépasser son plafond. Au-delà, l'opération est refusée et rien n'est modifié.
-- **Remboursement (E1, E2)** : un remboursement est une écriture inverse qui ne supprime jamais le transfert d'origine. Le total remboursé ne peut pas dépasser le montant payé. Un rejeu avec la même `Idempotency-Key` renvoie le remboursement déjà créé.
+La vérification d'identité (D1) impose qu'un portefeuille ait confirmé son titulaire avant de recevoir un transfert ou un remboursement. Le nom confirmé doit correspondre au nom enregistré, sans tenir compte de la casse ni des accents. Le plafond journalier (D2, D3) borne la somme des sorties d'un portefeuille pour un jour UTC ; au-delà, l'opération est refusée et rien n'est modifié. Un remboursement (E1, E2) est une écriture inverse qui ne supprime jamais le transfert d'origine, et le total remboursé ne dépasse jamais le montant payé. Un rejeu avec la même `Idempotency-Key` renvoie le remboursement déjà créé.
 
 ## Modèle de données
 
@@ -134,11 +121,11 @@ Pour chaque opération, la somme des débits est égale à la somme des crédits
 npm run test:e2e
 ```
 
-Les 28 tests couvrent l'authentification, les rôles, la vérification, les plafonds, les remboursements et le journal. Ils tournent sur une base PostgreSQL **en mémoire** ([pg-mem](https://github.com/oguimbal/pg-mem)) : aucun serveur n'est nécessaire. Ils couvrent les validations, le solde insuffisant, les transferts, l'idempotence et la cohérence du grand livre.
+Les 32 tests e2e couvrent l'authentification, les rôles, la vérification, les plafonds, les remboursements et le journal. Ils tournent sur une base PostgreSQL **en mémoire** ([pg-mem](https://github.com/oguimbal/pg-mem)) : aucun serveur n'est nécessaire. Ils couvrent les validations, le solde insuffisant, les transferts, l'idempotence et la cohérence du grand livre.
 
 ## Concurrence
 
-Des requêtes simultanées peuvent viser le même portefeuille au même instant. Quatre scénarios les lancent en parallèle contre une vraie base PostgreSQL :
+Des requêtes simultanées peuvent viser le même portefeuille au même instant. Six scénarios les lancent en parallèle contre une vraie base PostgreSQL :
 
 | Scénario | Ce qu'il prouve |
 |---|---|
@@ -146,8 +133,12 @@ Des requêtes simultanées peuvent viser le même portefeuille au même instant.
 | 15 virements simultanés avec la même clé d'idempotence | un seul mouvement d'argent, une seule transaction |
 | 40 virements en sens opposés entre deux portefeuilles | aucun interblocage, le total reste constant |
 | 30 retraits simultanés sous un plafond journalier | le total sorti ne dépasse jamais le plafond |
+| 20 retraits et 10 réglages de plafond simultanés | le solde reste exact et le grand livre cohérent |
+| 10 créations simultanées du même numéro | un seul portefeuille (201), les autres reçoivent 409 |
 
 Les virements prennent les verrous des portefeuilles dans un **ordre unique** (identifiant croissant, `SELECT … FOR UPDATE`) avant toute écriture. Sans cette règle, deux virements en sens inverse s'interbloquaient : PostgreSQL annulait une requête et l'API répondait 500 (32 requêtes sur 40 dans nos mesures avant correction). Les débits restent des mises à jour conditionnelles, donc le solde est vérifié sur la dernière version de la ligne.
+
+Les deux derniers scénarios ont révélé deux défauts corrigés depuis. La vérification d'identité et le réglage du plafond réécrivaient le portefeuille entier, avec le solde lu avant les retraits concurrents : 9 retraits disparaissaient du solde (39 000 XOF au lieu de 30 000). Désormais seule la colonne modifiée est écrite. La création d'un numéro déjà pris était une vérification préalable suivie d'une insertion ; la contrainte UNIQUE fait foi et renvoie 409.
 
 ```bash
 docker run -d --name wallet-pg -e POSTGRES_USER=wallet -e POSTGRES_PASSWORD=wallet \
@@ -159,10 +150,7 @@ La base est recréée à chaque lancement : ne pointez pas `PG_TEST_URL` vers un
 
 ## Pistes d'évolution
 
-- Webhooks d'opérateurs mobile money (FedaPay, MTN MoMo, Moov Money)
-- Authentification par JWT et rôles côté client (producteur)
-- Règles anti-fraude avancées (vitesse des opérations, montants inhabituels) et journal d'audit des refus
-- Migrations TypeORM à la place de `synchronize`
+Les pistes suivantes restent ouvertes : webhooks d'opérateurs mobile money (FedaPay, MTN MoMo, Moov Money), authentification par JWT pour les producteurs, règles anti-fraude avancées (vitesse des opérations, montants inhabituels), et migrations TypeORM à la place de `synchronize`.
 
 ## Licence
 

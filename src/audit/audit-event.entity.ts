@@ -12,19 +12,19 @@ export enum AuditKind {
 @Entity('audit_events')
 export class AuditEvent {
   @PrimaryColumn('uuid')
-  id: string;
+  id!: string;
 
   @Column({ type: 'varchar' })
-  kind: AuditKind;
+  kind!: AuditKind;
 
   @Column({ name: 'wallet_id', type: 'uuid', nullable: true })
-  walletId: string | null;
+  walletId!: string | null;
 
   @Column({ type: 'varchar' })
-  detail: string;
+  detail!: string;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamp' })
-  createdAt: Date;
+  createdAt!: Date;
 
   @BeforeInsert()
   generateId() {

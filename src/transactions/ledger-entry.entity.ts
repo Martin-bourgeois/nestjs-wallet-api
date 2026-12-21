@@ -16,6 +16,8 @@ export enum EntryDirection {
   CREDIT = 'CREDIT',
 }
 
+/** Compte d'un portefeuille du système */
+export const WALLET_ACCOUNT = 'WALLET';
 /** Compte de contrepartie pour l'argent qui entre ou sort du système (cash-in / cash-out) */
 export const EXTERNAL_ACCOUNT = 'EXTERNAL_CASH';
 
@@ -26,28 +28,28 @@ export const EXTERNAL_ACCOUNT = 'EXTERNAL_CASH';
 @Entity('ledger_entries')
 export class LedgerEntry {
   @PrimaryColumn('uuid')
-  id: string;
+  id!: string;
 
   @ManyToOne(() => Transaction, (tx) => tx.entries, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'transaction_id' })
-  transaction: Transaction;
+  transaction!: Transaction;
 
   /** Portefeuille concerné, ou null pour le compte externe */
   @Column({ name: 'wallet_id', type: 'uuid', nullable: true })
-  walletId: string | null;
+  walletId!: string | null;
 
-  /** 'WALLET' ou EXTERNAL_ACCOUNT */
+  /** WALLET_ACCOUNT ou EXTERNAL_ACCOUNT */
   @Column()
-  account: string;
+  account!: string;
 
   @Column({ type: 'varchar' })
-  direction: EntryDirection;
+  direction!: EntryDirection;
 
   @Column('bigint', { transformer: bigintTransformer })
-  amount: number;
+  amount!: number;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamp' })
-  createdAt: Date;
+  createdAt!: Date;
 
   @BeforeInsert()
   generateId() {
